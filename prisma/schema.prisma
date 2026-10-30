@@ -1,0 +1,454 @@
+generator client {
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  // Load relations with a single JOIN query instead of one query per relation (big win on a remote database).
+  previewFeatures = ["relationJoins"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Admin & sessions ────────────────────────────────────────────────
+
+enum AdminRole {
+  OWNER
+  ADMIN
+  EDITOR
+}
+
+model AdminUser {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  passwordHash String
+  role         AdminRole @default(EDITOR)
+  avatarUrl    String?
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  sessions          Session[]
+  media             MediaAsset[]
+  verifiedPayments  SubscriptionPayment[] @relation("PaymentVerifier")
+  orderStatusEvents OrderStatusEvent[]
+}
+
+model Session {
+  id          String     @id @default(cuid())
+  tokenHash   String     @unique
+  adminUserId String?
+  memberId    String?
+  expiresAt   DateTime
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime   @default(now())
+  adminUser   AdminUser? @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+  member      Member?    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([adminUserId])
+  @@index([memberId])
+  @@index([expiresAt])
+}
+
+// ─── Site configuration ─────────────────────────────────────────────
+
+model Author {
+  id            String   @id @default(cuid())
+  name          String
+  tagline       String?
+  shortBio      String?
+  biography     String?  @db.Text
+  personalStory String?  @db.Text
+  portraitUrl   String?
+  /// [{ year, title, description }]
+  achievements  Json     @default("[]")
+  /// [{ title, publisher, year, url }]
+  publications  Json     @default("[]")
+  isPrimary     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  articles Article[]
+  books    Book[]
+}
+
+/// Singleton row (id = 1). Structured groups are JSON validated by zod in src/lib/settings.
+model WebsiteSettings {
+  id           Int      @id @default(1)
+  siteName     String   @default("Author")
+  tagline      String?
+  logoUrl      String?
+  faviconUrl   String?
+  contactEmail String?
+  contactPhone String?
+  address      String?
+  showLocation Boolean  @default(false)
+  currency     String   @default("USD")
+  shippingFee  Decimal  @default(0) @db.Decimal(10, 2)
+  navigation   Json     @default("[]")
+  hero         Json     @default("{}")
+  homepage     Json     @default("{}")
+  footer       Json     @default("{}")
+  seo          Json     @default("{}")
+  design       Json     @default("{}")
+  payments     Json     @default("{}")
+  updatedAt    DateTime @updatedAt
+}
+
+enum SocialPlatform {
+  INSTAGRAM
+  FACEBOOK
+  LINKEDIN
+  YOUTUBE
+  X
+  TIKTOK
+}
+
+model SocialLink {
+  id        String         @id @default(cuid())
+  platform  SocialPlatform @unique
+  url       String
+  sortOrder Int            @default(0)
+  updatedAt DateTime       @updatedAt
+}
+
+model MediaAsset {
+  id           String     @id @default(cuid())
+  url          String
+  storageKey   String     @unique
+  filename     String
+  mimeType     String
+  size         Int
+  alt          String?
+  uploadedById String?
+  uploadedBy   AdminUser? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime   @default(now())
+
+  @@index([createdAt])
+}
+
+// ─── Articles ───────────────────────────────────────────────────────
+
+enum ArticleStatus {
+  DRAFT
+  PUBLISHED
+  SCHEDULED
+}
+
+enum ContentVisibility {
+  FREE
+  MEMBERS
+}
+
+model ArticleCategory {
+  id          String    @id @default(cuid())
+  name        String
+  slug        String    @unique
+  description String?
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  articles    Article[]
+}
+
+model ArticleTag {
+  id        String    @id @default(cuid())
+  name      String
+  slug      String    @unique
+  createdAt DateTime  @default(now())
+  articles  Article[]
+}
+
+model Article {
+  id             String            @id @default(cuid())
+  title          String
+  slug           String            @unique
+  excerpt        String?
+  content        String            @db.Text
+  coverImageUrl  String?
+  coverImageAlt  String?
+  status         ArticleStatus     @default(DRAFT)
+  visibility     ContentVisibility @default(FREE)
+  featured       Boolean           @default(false)
+  readingTime    Int               @default(1)
+  publishedAt    DateTime?
+  seoTitle       String?
+  seoDescription String?
+  categoryId     String?
+  category       ArticleCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  authorId       String?
+  author         Author?           @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  tags           ArticleTag[]
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([status, publishedAt])
+  @@index([featured])
+  @@index([categoryId])
+}
+
+// ─── Books & orders ─────────────────────────────────────────────────
+
+model Book {
+  id               String      @id @default(cuid())
+  title            String
+  slug             String      @unique
+  subtitle         String?
+  shortDescription String?
+  description      String?     @db.Text
+  /// Opening lines shown on the inside page of the animated 3D book.
+  insideText       String?     @db.Text
+  coverImageUrl    String?
+  price            Decimal     @db.Decimal(10, 2)
+  compareAtPrice   Decimal?    @db.Decimal(10, 2)
+  stock            Int         @default(0)
+  purchasable      Boolean     @default(true)
+  isPublished      Boolean     @default(true)
+  featured         Boolean     @default(false)
+  format           String?
+  pages            Int?
+  isbn             String?
+  publisher        String?
+  publishedDate    DateTime?
+  sortOrder        Int         @default(0)
+  seoTitle         String?
+  seoDescription   String?
+  authorId         String?
+  author           Author?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  images           BookImage[]
+  orderItems       OrderItem[]
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  @@index([isPublished, sortOrder])
+  @@index([featured])
+}
+
+model BookImage {
+  id        String   @id @default(cuid())
+  bookId    String
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  url       String
+  alt       String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([bookId])
+}
+
+model Customer {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  phone     String
+  address   String
+  city      String
+  orders    Order[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  COD
+}
+
+model Order {
+  id            String             @id @default(cuid())
+  orderNumber   String             @unique
+  accessToken   String             @unique
+  customerId    String
+  customer      Customer           @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  status        OrderStatus        @default(PENDING)
+  paymentMethod PaymentMethod      @default(COD)
+  currency      String
+  subtotal      Decimal            @db.Decimal(10, 2)
+  shippingFee   Decimal            @db.Decimal(10, 2)
+  total         Decimal            @db.Decimal(10, 2)
+  // Snapshot of delivery details at time of order.
+  customerName  String
+  email         String
+  phone         String
+  address       String
+  city          String
+  notes         String?
+  items         OrderItem[]
+  events        OrderStatusEvent[]
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@index([email])
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  bookId    String?
+  book      Book?   @relation(fields: [bookId], references: [id], onDelete: SetNull)
+  title     String
+  unitPrice Decimal @db.Decimal(10, 2)
+  quantity  Int
+  lineTotal Decimal @db.Decimal(10, 2)
+
+  @@index([orderId])
+  @@index([bookId])
+}
+
+model OrderStatusEvent {
+  id          String      @id @default(cuid())
+  orderId     String
+  order       Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status      OrderStatus
+  note        String?
+  adminUserId String?
+  adminUser   AdminUser?  @relation(fields: [adminUserId], references: [id], onDelete: SetNull)
+  createdAt   DateTime    @default(now())
+
+  @@index([orderId])
+}
+
+// ─── Membership ─────────────────────────────────────────────────────
+
+model Member {
+  id               String                @id @default(cuid())
+  email            String                @unique
+  name             String
+  passwordHash     String
+  stripeCustomerId String?               @unique
+  sessions         Session[]
+  memberships      Membership[]
+  payments         SubscriptionPayment[]
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+}
+
+enum BillingInterval {
+  MONTH
+  YEAR
+}
+
+model MembershipPlan {
+  id          String          @id @default(cuid())
+  name        String
+  slug        String          @unique
+  description String?
+  interval    BillingInterval
+  price       Decimal         @db.Decimal(10, 2)
+  /// string[]
+  features    Json            @default("[]")
+  highlighted Boolean         @default(false)
+  isActive    Boolean         @default(true)
+  sortOrder   Int             @default(0)
+  memberships Membership[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+}
+
+enum MembershipStatus {
+  PENDING_PAYMENT
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum PaymentProvider {
+  MANUAL
+  STRIPE
+}
+
+model Membership {
+  id                   String                @id @default(cuid())
+  memberId             String
+  member               Member                @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  planId               String
+  plan                 MembershipPlan        @relation(fields: [planId], references: [id], onDelete: Restrict)
+  status               MembershipStatus      @default(PENDING_PAYMENT)
+  provider             PaymentProvider       @default(MANUAL)
+  currentPeriodStart   DateTime?
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean               @default(false)
+  cancelledAt          DateTime?
+  stripeSubscriptionId String?               @unique
+  payments             SubscriptionPayment[]
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+
+  @@index([memberId, status])
+  @@index([status, currentPeriodEnd])
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  REJECTED
+  REFUNDED
+}
+
+model SubscriptionPayment {
+  id              String          @id @default(cuid())
+  membershipId    String
+  membership      Membership      @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  memberId        String
+  member          Member          @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  amount          Decimal         @db.Decimal(10, 2)
+  currency        String
+  provider        PaymentProvider
+  status          PaymentStatus   @default(PENDING)
+  reference       String?
+  notes           String?
+  periodStart     DateTime?
+  periodEnd       DateTime?
+  stripeInvoiceId String?         @unique
+  verifiedById    String?
+  verifiedBy      AdminUser?      @relation("PaymentVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  verifiedAt      DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([status, createdAt])
+  @@index([membershipId])
+}
+
+// ─── Audience ───────────────────────────────────────────────────────
+
+enum SubscriberStatus {
+  SUBSCRIBED
+  UNSUBSCRIBED
+}
+
+model Subscriber {
+  id               String           @id @default(cuid())
+  email            String           @unique
+  name             String?
+  status           SubscriberStatus @default(SUBSCRIBED)
+  source           String?
+  unsubscribeToken String           @unique
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([status, createdAt])
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  subject   String?
+  message   String   @db.Text
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([isRead, createdAt])
+}
