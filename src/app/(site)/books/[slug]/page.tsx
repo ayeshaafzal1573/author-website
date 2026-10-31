@@ -11,7 +11,9 @@ import { Portrait } from "@/components/ui/media";
 import { bookAvailability, getBookBySlug, listBooks } from "@/lib/content";
 import { sanitizeRichText } from "@/lib/sanitize";
 import { getSettings } from "@/lib/settings";
-import { cn, formatDate, siteUrl, toNumber } from "@/lib/utils";
+import { breadcrumbJsonLd, ogImage } from "@/lib/seo";
+import { JsonLd } from "@/components/site/json-ld";
+import { absoluteUrl, cn, formatDate, siteUrl, toNumber } from "@/lib/utils";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -22,7 +24,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!book) return { title: "Not found" };
   const title = book.seoTitle || book.title;
   const description = book.seoDescription || book.shortDescription || undefined;
-  return { title, description, alternates: { canonical: `/books/${book.slug}` }, openGraph: { title, description, images: book.coverImageUrl ? [book.coverImageUrl] : undefined } };
+  return {
+    title,
+    description,
+    alternates: { canonical: `/books/${book.slug}` },
+    openGraph: { title, description, url: `/books/${book.slug}`, images: [book.coverImageUrl || ogImage(book.title, book.shortDescription)] },
+    twitter: { card: "summary_large_image", title, description },
+  };
 }
 
 export default async function BookPage({ params }: Props) {
@@ -44,6 +52,10 @@ export default async function BookPage({ params }: Props) {
     "@context": "https://schema.org",
     "@type": "Book",
     name: book.title,
+    url: siteUrl(`/books/${book.slug}`),
+    description: book.shortDescription || undefined,
+    image: absoluteUrl(book.coverImageUrl),
+    datePublished: book.publishedDate?.toISOString().slice(0, 10),
     author: book.author ? { "@type": "Person", name: book.author.name } : undefined,
     isbn: book.isbn || undefined,
     numberOfPages: book.pages || undefined,
@@ -59,7 +71,16 @@ export default async function BookPage({ params }: Props) {
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+      <JsonLd
+        data={[
+          jsonLd,
+          breadcrumbJsonLd([
+            { name: "Home", path: "/" },
+            { name: "Books", path: "/books" },
+            { name: book.title, path: `/books/${book.slug}` },
+          ]),
+        ]}
+      />
       <div className="container-site pt-10">
         <nav aria-label="Breadcrumb" className="text-[0.72rem] uppercase tracking-[0.16em] text-muted">
           <Link href="/books" className="hover:text-ink">

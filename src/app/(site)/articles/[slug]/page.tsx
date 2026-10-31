@@ -11,7 +11,10 @@ import { getCurrentMember } from "@/lib/auth/member";
 import { getArticleBySlug, getRelatedArticles } from "@/lib/content";
 import { getActiveMembership } from "@/lib/memberships";
 import { sanitizeRichText } from "@/lib/sanitize";
-import { formatDate, siteUrl } from "@/lib/utils";
+import { breadcrumbJsonLd, ogImage } from "@/lib/seo";
+import { getSettings } from "@/lib/settings";
+import { JsonLd } from "@/components/site/json-ld";
+import { absoluteUrl, formatDate, siteUrl } from "@/lib/utils";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -40,9 +43,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       type: "article",
       title,
       description,
+      url: `/articles/${article.slug}`,
       publishedTime: article.publishedAt?.toISOString(),
-      images: article.coverImageUrl ? [article.coverImageUrl] : undefined,
+      modifiedTime: article.updatedAt.toISOString(),
+      authors: article.author ? [article.author.name] : undefined,
+      tags: article.tags.map((t) => t.name),
+      images: [article.coverImageUrl || ogImage(article.title, article.excerpt)],
     },
+    twitter: { card: "summary_large_image", title, description },
   };
 }
 
@@ -58,13 +66,17 @@ export default async function ArticlePage({ params }: Props) {
 
   const related = await getRelatedArticles(article.id, article.categoryId, article.tags.map((t) => t.id));
 
+  const settings = await getSettings();
   const url = siteUrl(`/articles/${article.slug}`);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Article",
     headline: article.title,
     description: article.excerpt,
-    image: article.coverImageUrl ? [article.coverImageUrl.startsWith("http") ? article.coverImageUrl : siteUrl(article.coverImageUrl)] : undefined,
+    url,
+    image: [absoluteUrl(article.coverImageUrl) ?? siteUrl(ogImage(article.title, article.excerpt))],
+    publisher: { "@type": "Organization", name: settings.siteName, url: siteUrl("/") },
+    keywords: article.tags.map((t) => t.name).join(", ") || undefined,
     datePublished: article.publishedAt?.toISOString(),
     dateModified: article.updatedAt.toISOString(),
     author: article.author ? { "@type": "Person", name: article.author.name } : undefined,
@@ -74,7 +86,16 @@ export default async function ArticlePage({ params }: Props) {
 
   return (
     <article>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+      <JsonLd
+        data={[
+          jsonLd,
+          breadcrumbJsonLd([
+            { name: "Home", path: "/" },
+            { name: "Journal", path: "/articles" },
+            { name: article.title, path: `/articles/${article.slug}` },
+          ]),
+        ]}
+      />
       {preview && (
         <div className="bg-accent px-4 py-2 text-center text-xs uppercase tracking-[0.16em] text-white">
           Preview — this article is {article.status === "DRAFT" ? "a draft" : `scheduled for ${formatDate(article.publishedAt, { dateStyle: "medium", timeStyle: "short" })}`}

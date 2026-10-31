@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Fragment } from "react";
 import {
   AuthorIntroSection,
@@ -12,7 +13,11 @@ import {
 } from "@/components/site/home-sections";
 import { getActivePlans, getFeaturedBook, listArticles, listBooks } from "@/lib/content";
 import { getPrimaryAuthor, getSettings, getSocialLinks } from "@/lib/settings";
+import { JsonLd } from "@/components/site/json-ld";
+import { absoluteUrl, siteUrl } from "@/lib/utils";
 import type { SectionKey } from "@/lib/settings-schema";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 export default async function HomePage() {
   const settings = await getSettings();
@@ -56,8 +61,36 @@ export default async function HomePage() {
     }
   };
 
+  // Structured data: the site plus the author, linked to their social profiles (helps Google's knowledge panel).
+  const profiles = (await getSocialLinks()).map((l) => l.url);
+  const jsonLd = [
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      name: settings.siteName,
+      url: siteUrl("/"),
+      description: settings.seo.description || settings.tagline || undefined,
+      ...(author ? { author: { "@type": "Person", name: author.name } } : {}),
+    },
+    ...(author
+      ? [
+          {
+            "@context": "https://schema.org",
+            "@type": "Person",
+            name: author.name,
+            url: siteUrl("/about"),
+            description: author.shortBio || author.tagline || undefined,
+            image: absoluteUrl(author.portraitUrl),
+            jobTitle: author.tagline || undefined,
+            sameAs: profiles.length ? profiles : undefined,
+          },
+        ]
+      : []),
+  ];
+
   return (
     <>
+      <JsonLd data={jsonLd} />
       {settings.sections
         .filter((s) => s.visible)
         .map((s) => (

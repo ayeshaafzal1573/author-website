@@ -7,7 +7,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { searchArticles } from "@/lib/content";
 import { cn, firstParam, pageCount, parsePage } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Journal", description: "Essays, notes and reflections." };
+export const metadata: Metadata = { alternates: { canonical: "/articles" }, title: "Journal", description: "Essays, notes and reflections." };
 
 const PER_PAGE = 9;
 

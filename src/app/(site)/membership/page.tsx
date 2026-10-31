@@ -12,7 +12,7 @@ import { activePaymentProvider, getSettings } from "@/lib/settings";
 import { cn, formatMoney, toNumber } from "@/lib/utils";
 import { z } from "zod";
 
-export const metadata: Metadata = { title: "Membership", description: "Support independent writing and read the full archive." };
+export const metadata: Metadata = { alternates: { canonical: "/membership" }, title: "Membership", description: "Support independent writing and read the full archive." };
 
 export default async function MembershipPage({ searchParams }: { searchParams: Promise<{ checkout?: string }> }) {
   const { checkout } = await searchParams;

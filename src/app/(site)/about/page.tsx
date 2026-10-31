@@ -9,7 +9,7 @@ import { safeHref } from "@/lib/utils";
 
 export async function generateMetadata(): Promise<Metadata> {
   const author = await getPrimaryAuthor();
-  return { title: author ? `About ${author.name}` : "About", description: author?.shortBio || undefined };
+  return { alternates: { canonical: "/about" }, title: author ? `About ${author.name}` : "About", description: author?.shortBio || undefined };
 }
 
 export default async function AboutPage() {

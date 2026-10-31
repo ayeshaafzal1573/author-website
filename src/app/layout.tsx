@@ -4,6 +4,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { fontVariables } from "@/lib/fonts";
 import { getSettings } from "@/lib/settings";
 import { themeStyle } from "@/lib/theme";
+import { ogImage } from "@/lib/seo";
 import { siteUrl } from "@/lib/utils";
 
 // Every page reads live CMS data from the database.
@@ -24,12 +25,14 @@ export async function generateMetadata(): Promise<Metadata> {
     description: seo.description || settings.tagline || undefined,
     keywords: seo.keywords ? seo.keywords.split(",").map((k) => k.trim()).filter(Boolean) : undefined,
     icons: { icon: settings.faviconUrl || "/icon.svg" },
+    alternates: { types: { "application/rss+xml": [{ url: "/feed.xml", title: `${settings.siteName} — Journal` }] } },
+    robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },
     openGraph: {
       siteName: settings.siteName,
       type: "website",
       title: defaultTitle,
       description: seo.description || undefined,
-      images: seo.ogImageUrl ? [seo.ogImageUrl] : undefined,
+      images: [seo.ogImageUrl || ogImage(defaultTitle, seo.description || settings.tagline)],
     },
     twitter: { card: "summary_large_image" },
   };

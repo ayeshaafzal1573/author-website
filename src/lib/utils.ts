@@ -57,9 +57,20 @@ export function truncate(text: string, length: number) {
   return text.length > length ? `${text.slice(0, length).trimEnd()}…` : text;
 }
 
+/**
+ * Absolute site URL. Uses NEXT_PUBLIC_SITE_URL when set; on Vercel it falls back to the
+ * production domain Vercel provides, so canonical links and the sitemap never point at localhost.
+ */
 export function siteUrl(path = "") {
-  const base = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL;
+  const base = (process.env.NEXT_PUBLIC_SITE_URL || (vercel ? `https://${vercel}` : "http://localhost:3000")).replace(/\/$/, "");
   return `${base}${path}`;
+}
+
+/** Makes a stored image path absolute (structured data and some crawlers require full URLs). */
+export function absoluteUrl(url: string | null | undefined) {
+  if (!url) return undefined;
+  return /^https?:\/\//i.test(url) ? url : siteUrl(url.startsWith("/") ? url : `/${url}`);
 }
 
 /** Only allow relative paths or http(s) URLs for admin-configured links. */

@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { listBooks } from "@/lib/content";
 import { getSettings } from "@/lib/settings";
 
-export const metadata: Metadata = { title: "Books", description: "Books available to order." };
+export const metadata: Metadata = { alternates: { canonical: "/books" }, title: "Books", description: "Books available to order." };
 
 export default async function BooksPage() {
   const [settings, books] = await Promise.all([getSettings(), listBooks()]);

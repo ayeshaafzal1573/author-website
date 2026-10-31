@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/site/page-header";
 import { SocialLinks } from "@/components/site/social-links";
 import { getSettings, getSocialLinks } from "@/lib/settings";
 
-export const metadata: Metadata = { title: "Contact", description: "Get in touch." };
+export const metadata: Metadata = { alternates: { canonical: "/contact" }, title: "Contact", description: "Get in touch." };
 
 export default async function ContactPage() {
   const [settings, social] = await Promise.all([getSettings(), getSocialLinks()]);
